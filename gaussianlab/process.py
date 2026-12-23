@@ -5,38 +5,41 @@ import signal
 import sys
 from contextlib import contextmanager
 
-if os.name=="nt":
+if os.name == "nt":
     from .windows import process_tree, gpu_slot
 else:
     import fcntl
 
     @contextmanager
     def gpu_slot(path):
-        path.parent.mkdir(parents=True,exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("ab") as fd:
             try:
-                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 yield False
                 return
             yield True
 
     @contextmanager
-    def process_tree(command,**kwargs):
+    def process_tree(command, **kwargs):
         # The stage cannot start until its process-group guardian is listening.
         # A pipe closes on abrupt worker death as well as normal shutdown.
-        proc=subprocess.Popen(command,stdin=subprocess.PIPE,start_new_session=True,**kwargs)
-        watcher=None
+        proc = subprocess.Popen(command, stdin=subprocess.PIPE, start_new_session=True, **kwargs)
+        watcher = None
         try:
-            guardian="""import os,signal,sys
+            guardian = """import os,signal,sys
 sys.stdin.buffer.read()
 try:
     os.killpg(int(sys.argv[1]),signal.SIGKILL)
 except ProcessLookupError:
     pass
 """
-            watcher=subprocess.Popen([sys.executable,"-c",guardian,str(proc.pid)],
-                                     start_new_session=True,stdin=subprocess.PIPE)
+            watcher = subprocess.Popen(
+                [sys.executable, "-c", guardian, str(proc.pid)],
+                start_new_session=True,
+                stdin=subprocess.PIPE,
+            )
             proc.stdin.write(b"1")
             proc.stdin.close()
             yield proc

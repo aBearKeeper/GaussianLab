@@ -5,7 +5,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
-HOME = Path(os.environ.get("GAUSSIANLAB_HOME", ROOT / ".lab")).resolve()
+ASSETS = ROOT if (ROOT / "manifests/engines.json").exists() else ROOT / "gaussianlab"
+DEFAULT_HOME = ROOT / ".lab" if ASSETS == ROOT else Path.home() / ".gaussianlab"
+HOME = Path(os.environ.get("GAUSSIANLAB_HOME", DEFAULT_HOME)).resolve()
 
 
 def read(path):
@@ -17,7 +19,9 @@ def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name("." + uuid.uuid4().hex + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf8")
+        tmp.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf8"
+        )
         for i in range(10):
             try:
                 tmp.replace(path)
@@ -25,13 +29,13 @@ def write(path, data):
             except PermissionError:
                 if i == 9:
                     raise
-                time.sleep(.02)
+                time.sleep(0.02)
     finally:
         tmp.unlink(missing_ok=True)
 
 
-METHODS = read(ROOT / "manifests/engines.json")
-WEIGHTS = read(ROOT / "manifests/weights.json")
+METHODS = read(ASSETS / "manifests/engines.json")
+WEIGHTS = read(ASSETS / "manifests/weights.json")
 
 
 class Error(Exception):
@@ -57,8 +61,17 @@ def environment(python, gpu=0):
     env = os.environ.copy()
     for key in ("PYTHONHOME", "PYTHONPATH", "OPENAI_API_KEY", "DEEPSEEK_API_KEY"):
         env.pop(key, None)
-    env.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
-               OMP_NUM_THREADS="2", MPLBACKEND="Agg", CUDA_VISIBLE_DEVICES=str(gpu),
-               CUDA_DEVICE_ORDER="PCI_BUS_ID", GAUSSIANLAB_HOME=str(HOME))
-    env["PATH"] = os.pathsep.join(map(str, (p, p/"Library/bin", p/"Scripts", env.get("PATH",""))))
+    env.update(
+        PYTHONNOUSERSITE="1",
+        PYTHONDONTWRITEBYTECODE="1",
+        PYTHONUTF8="1",
+        OMP_NUM_THREADS="2",
+        MPLBACKEND="Agg",
+        CUDA_VISIBLE_DEVICES=str(gpu),
+        CUDA_DEVICE_ORDER="PCI_BUS_ID",
+        GAUSSIANLAB_HOME=str(HOME),
+    )
+    env["PATH"] = os.pathsep.join(
+        map(str, (p, p / "Library/bin", p / "Scripts", env.get("PATH", "")))
+    )
     return env

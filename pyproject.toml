@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gaussianlab"
+version = "0.1.0"
+description = "Local Gaussian scene reconstruction tools for coding agents"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.scripts]
+gaussianlab = "gaussianlab.__main__:main"
+
+[tool.setuptools]
+packages = ["gaussianlab","gaussianlab.engines","gaussianlab.manifests","gaussianlab.environments"]
+
+[tool.setuptools.package-dir]
+"gaussianlab.engines" = "engines"
+"gaussianlab.manifests" = "manifests"
+"gaussianlab.environments" = "environments"
+
+[tool.setuptools.package-data]
+"gaussianlab.engines" = ["*.json", "*.patch"]
+"gaussianlab.manifests" = ["*.json"]
+"gaussianlab.environments" = ["*.txt"]

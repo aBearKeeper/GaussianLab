@@ -31,7 +31,11 @@ def fetch(method):
         with zipfile.ZipFile(archive) as z:
             for info in z.infolist():
                 parts = Path(info.filename).parts[1:]
-                if not parts or info.is_dir() or any(p in {"__pycache__", "build", "dist", "assets"} for p in parts):
+                if (
+                    not parts
+                    or info.is_dir()
+                    or any(p in {"__pycache__", "build", "dist", "assets"} for p in parts)
+                ):
                     continue
                 path = root.joinpath(*parts).resolve()
                 if root not in path.parents or path.suffix in {".pyc", ".so", ".pyd", ".o"}:

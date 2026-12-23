@@ -30,18 +30,26 @@ def gpu_slot(path):
 
 class BasicLimits(ctypes.Structure):
     _fields_ = [
-        ("process_time", ctypes.c_longlong), ("job_time", ctypes.c_longlong),
-        ("flags", wintypes.DWORD), ("min_working_set", ctypes.c_size_t),
-        ("max_working_set", ctypes.c_size_t), ("active_processes", wintypes.DWORD),
-        ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD),
+        ("process_time", ctypes.c_longlong),
+        ("job_time", ctypes.c_longlong),
+        ("flags", wintypes.DWORD),
+        ("min_working_set", ctypes.c_size_t),
+        ("max_working_set", ctypes.c_size_t),
+        ("active_processes", wintypes.DWORD),
+        ("affinity", ctypes.c_size_t),
+        ("priority", wintypes.DWORD),
+        ("scheduling", wintypes.DWORD),
     ]
 
 
 class ExtendedLimits(ctypes.Structure):
     _fields_ = [
-        ("basic", BasicLimits), ("io", ctypes.c_ulonglong * 6),
-        ("process_memory", ctypes.c_size_t), ("job_memory", ctypes.c_size_t),
-        ("peak_process_memory", ctypes.c_size_t), ("peak_job_memory", ctypes.c_size_t),
+        ("basic", BasicLimits),
+        ("io", ctypes.c_ulonglong * 6),
+        ("process_memory", ctypes.c_size_t),
+        ("job_memory", ctypes.c_size_t),
+        ("peak_process_memory", ctypes.c_size_t),
+        ("peak_job_memory", ctypes.c_size_t),
     ]
 
 
@@ -51,7 +59,12 @@ def process_tree(command, **kwargs):
     api = ctypes.WinDLL("kernel32", use_last_error=True)
     api.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
     api.CreateJobObjectW.restype = wintypes.HANDLE
-    api.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    api.SetInformationJobObject.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    )
     api.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     api.OpenProcess.restype = wintypes.HANDLE
     api.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
@@ -65,7 +78,9 @@ def process_tree(command, **kwargs):
         limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if not api.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
             raise ctypes.WinError(ctypes.get_last_error())
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW, **kwargs)
+        process = subprocess.Popen(
+            command, stdin=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW, **kwargs
+        )
         handle = api.OpenProcess(0x101, False, process.pid)  # PROCESS_TERMINATE | PROCESS_SET_QUOTA
         if not handle:
             raise ctypes.WinError(ctypes.get_last_error())

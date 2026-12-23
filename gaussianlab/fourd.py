@@ -42,24 +42,38 @@ def dataset_info(root):
 def train(run, spec, progress):
     from train import training_args, run_training
 
-    args, groups = training_args([
-        "--source_path", spec["dataset_path"], "--model_path", str(run / "model"),
-        "--no_gui", "--eval", "--test_iterations", "-1",
-    ])
+    args, groups = training_args(
+        [
+            "--source_path",
+            spec["dataset_path"],
+            "--model_path",
+            str(run / "model"),
+            "--no_gui",
+            "--eval",
+            "--test_iterations",
+            "-1",
+        ]
+    )
     # Only read pinned engine defaults, never a Python config from the dataset.
     import runpy
     from utils.params_utils import merge_hparams
-    for name in ('dnerf_default', 'bouncingballs'):
-        merge_hparams(args, runpy.run_path('arguments/dnerf/' + name + '.py'))
-    if spec['profile']=='smoke':
+
+    for name in ("dnerf_default", "bouncingballs"):
+        merge_hparams(args, runpy.run_path("arguments/dnerf/" + name + ".py"))
+    if spec["profile"] == "smoke":
         args.dnerf_size, args.coarse_iterations, args.iterations = 200, 300, 700
     args.save_iterations = [args.iterations]
     model, hyper, optimization, pipeline = groups
     resolved = {
-        "dataset": spec["dataset"], "profile": spec["profile"], "resolution": [args.dnerf_size] * 2,
-        "coarse_iterations": args.coarse_iterations, "iterations": args.iterations,
-        "model": vars(model.extract(args)), "hyper": vars(hyper.extract(args)),
-        "pipeline": vars(pipeline.extract(args)), "optimization": vars(optimization.extract(args)),
+        "dataset": spec["dataset"],
+        "profile": spec["profile"],
+        "resolution": [args.dnerf_size] * 2,
+        "coarse_iterations": args.coarse_iterations,
+        "iterations": args.iterations,
+        "model": vars(model.extract(args)),
+        "hyper": vars(hyper.extract(args)),
+        "pipeline": vars(pipeline.extract(args)),
+        "optimization": vars(optimization.extract(args)),
     }
     write_json(run / "resolved.json", resolved)
     run_training(args, groups, progress)
@@ -74,25 +88,36 @@ def render(run, spec, progress):
     dataset = Namespace(**config["model"])
     dataset.model_path = model["path"]
     safe_state(False)
-    render_sets(dataset, Namespace(**config["hyper"]), model["iteration"],
-                Namespace(**config["pipeline"]), True, False, True,
-                output_path=str(run / "render"), progress=progress)
+    render_sets(
+        dataset,
+        Namespace(**config["hyper"]),
+        model["iteration"],
+        Namespace(**config["pipeline"]),
+        True,
+        False,
+        True,
+        output_path=str(run / "render"),
+        progress=progress,
+    )
 
 
 def render_paths(run, spec):
     iteration = spec["model"]["iteration"]
-    directory = Path(spec.get("render_source",run/"render")) / "test" / f"ours_{iteration}"
+    directory = Path(spec.get("render_source", run / "render")) / "test" / f"ours_{iteration}"
     rendered = {path.name: path for path in (directory / "renders").glob("*.png")}
     targets = {path.name: path for path in (directory / "gt").glob("*.png")}
     expected = spec["frames"]["test"]
     video = directory / "video_rgb.mp4"
     if set(rendered) != set(targets) or len(rendered) != expected or not video.is_file():
-        raise TaskError("ARTIFACT_MISSING", f"Expected {expected} paired PNGs and a video in {directory}")
+        raise TaskError(
+            "ARTIFACT_MISSING", f"Expected {expected} paired PNGs and a video in {directory}"
+        )
     return rendered, targets, video
 
 
 def verify_render(run, spec):
     import imageio_ffmpeg
+
     _, _, video = render_paths(run, spec)
     if imageio_ffmpeg.count_frames_and_secs(str(video))[0] != spec["frames"]["test"]:
         raise TaskError("ARTIFACT_INVALID", f"Unexpected MP4 frame count in {video}")
@@ -115,6 +140,6 @@ def evaluate(run, spec):
             value = psnr(actual_tensor, target_tensor).item()
             values[name] = value if math.isfinite(value) else "Infinity"
     mean = "Infinity" if "Infinity" in values.values() else sum(values.values()) / len(values)
-    write_json(run / "metrics.json", {"frames": len(values), "psnr_db": mean, "per_frame_psnr_db": values})
-
-
+    write_json(
+        run / "metrics.json", {"frames": len(values), "psnr_db": mean, "per_frame_psnr_db": values}
+    )
