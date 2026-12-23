@@ -18,6 +18,9 @@ def main(run, phase):
         from .media import prepare
         return prepare(run, spec, progress)
     sys.path.insert(0,str(source(method)))
+    import torch
+    write(run/(phase+".runtime.json"),dict(python=sys.version.split()[0],torch=torch.__version__,
+          cuda=torch.version.cuda,gpu=torch.cuda.get_device_name(0)))
     if method=="4dgs":
         from . import fourd
         if phase=="train":

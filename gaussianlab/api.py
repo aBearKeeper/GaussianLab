@@ -28,6 +28,15 @@ def locate(run_id):
 def result(run_id):
     run=locate(run_id)
     record=read(run/"run.json")
+    if record["state"]=="running" and ("pid" in record or time.time()-record["started"]>30):
+        from .process import gpu_slot
+        with gpu_slot(run/"worker.lock") as lost:
+            if lost:
+                record=read(run/"run.json")
+                if record["state"]=="running":
+                    record.update(state="interrupted",finished=time.time(),
+                                  error=dict(code="WORKER_LOST",message="Worker exited before completing"))
+                    write(run/"run.json",record)
     if (run/"progress.json").exists():
         record["progress"]=read(run/"progress.json")
     return record
@@ -115,6 +124,9 @@ def work(run):
             with measure(run,phase,spec):
                 run_phase(run,phase,spec)
             method=spec["method"]
+            runtime=run/(phase+".runtime.json")
+            if runtime.exists():
+                spec["runtime"]=read(runtime)
             if phase=="prepare":
                 spec.update(read(run/"prepared.json"))
                 spec["artifacts"]["dataset"]=spec["dataset_path"]
@@ -125,6 +137,9 @@ def work(run):
                 spec.update(model=model,config=cfg)
                 spec["artifacts"]["model"]=model["path"]
             if phase=="render":
+                rendered=run/"render"/"test"/("ours_"+str(spec["model"]["iteration"])) if method=="4dgs" else run/"render"
+                if len(list((rendered/"renders").glob("*.png")))!=spec["frames"]["test"]:
+                    raise Error("ARTIFACT_INVALID","Incorrect test output count")
                 spec["artifacts"]["render"]=str(run/"render")
                 if method=="4dgs":
                     spec["artifacts"]["video"]=str(run/f"render/test/ours_{spec['model']['iteration']}/video_rgb.mp4")
@@ -134,9 +149,11 @@ def work(run):
                 spec["meshes"]=read(run/"meshes.json")
                 spec["artifacts"]["meshes"]=str(run/"meshes")
             if phase=="infer":
+                spec["config"]=read(run/"resolved.json")
                 spec["inference"]=read(run/"inference/inference.json")
                 spec["artifacts"]["ply"]=str(run/"inference/scene.ply")
             spec["completed"].append(phase)
+            write(run/"progress.json",dict(phase=phase,step="complete",current=1,total=1))
             write(run/"run.json",spec)
         spec["state"]="succeeded"
     except Exception as exc:
@@ -150,14 +167,23 @@ def work(run):
 
 def execute(action,**args):
     if action=="runs":
-        return {"runs":[{"run_id":p.parent.name,"state":result(p.parent.name)["state"]} for p in RUNS.glob("*/run.json")]}
-    if action in ("status","result"):
+        items=[]
+        for p in RUNS.glob("*/run.json"):
+            r=result(p.parent.name)
+            items.append({k:r.get(k) for k in ("run_id","method","action","state","phase","dataset","started")})
+        return {"runs":sorted(items,key=lambda x:x["started"],reverse=True)}
+    if action=="result":
         return result(args["run"])
+    if action=="status":
+        r=result(args["run"])
+        return {k:r[k] for k in ("run_id","state","phase","progress","error","log","pid","completed") if k in r}
     if action=="cancel":
         run=locate(args["run"])
         if result(run.name)["state"]=="running":
             (run/"cancel").touch()
         return result(run.name)
+    if action not in {"reconstruct","prepare","inspect","render","evaluate","extract-mesh","export"}:
+        raise Error("UNSUPPORTED_OPERATION",action)
     gpu=args.pop("gpu",0)
     if gpu<0:
         raise ValueError("Invalid GPU")
@@ -176,12 +202,12 @@ def execute(action,**args):
         method=old["method"]
         if action=="export":
             dest=Path(args["output"]).absolute()
+            if any(Path(src).resolve() in dest.resolve().parents for src in old["artifacts"].values()):
+                raise Error("INVALID_OUTPUT","Output inside source")
             if not old["artifacts"]:
                 raise Error("ARTIFACT_MISSING","No verified artifacts")
             dest.mkdir(parents=True,exist_ok=False)
             for name,path in old["artifacts"].items():
-                if name=="dataset":
-                    continue
                 if Path(path).is_dir():
                     shutil.copytree(path,dest/name)
                 else:
@@ -213,21 +239,38 @@ def execute(action,**args):
         if action=="inspect":
             return dict(path=str(path),kind=kind,frames=dataset_info(path) if native else None)
         spec.update(dataset=path.name,dataset_path=str(path),profile=args.get("profile","smoke"))
+        if native and method=="longaussian" or lon and method!="longaussian":
+            raise Error("INVALID_DATASET","Input schema does not match the engine")
+        if (native or lon) and action=="prepare":
+            raise Error("INVALID_DATASET","Input already prepared. Use inspect or reconstruct.")
+        if (native or lon) and any(args.get(k) is not None for k in ("edge","crop","order","masks","fps","intrinsics")):
+            raise Error("INVALID_OPTION","Preprocessing flags only apply to raw images or video")
+        if native and args.get("frames"):
+            raise Error("INVALID_OPTION","Use the complete native D-NeRF split")
         if native and method!="longaussian" and action!="prepare":
-            spec["frames"]=dataset_info(path)
+            try:
+                spec["frames"]=dataset_info(path)
+            except (KeyError,ValueError,TypeError,OSError) as exc:
+                raise Error("INVALID_DATASET",str(exc)) from exc
             phases=[]
         elif lon and method=="longaussian" and action!="prepare":
+            from .lon import scene_input
+            _,files=scene_input(path,args.get("frames"))
+            spec["frames"]={"context":len(files)}
             phases=[]
         else:
             phases=["prepare"]
         if action=="reconstruct":
             phases+=["infer"] if method=="longaussian" else ["train","render","evaluate"]
-    spec.update(method=method,phases=phases)
+    if method not in METHODS:
+        raise Error("INVALID_METHOD",str(method))
+    spec.update(method=method,phases=phases,revision=METHODS[method]["revision"],python=str(interpreter(method)))
     run=RUNS/spec["run_id"]
     run.mkdir(parents=True)
     spec["directory"]=str(run)
     write(run/"run.json",spec)
-    return work(run)
+    from .worker import start
+    return start(run,background)
 
 
 def reconstruct(method,input,**options):

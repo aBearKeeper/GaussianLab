@@ -6,6 +6,8 @@ from .install import install, doctor, weights
 
 
 def main(argv=None):
+    if hasattr(sys.stdout,"reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="gaussianlab",allow_abbrev=False)
     commands = parser.add_subparsers(dest="action", required=True)
     choices = list(METHODS)+["media"]
