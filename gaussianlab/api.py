@@ -161,6 +161,13 @@ def execute(action,**args):
     gpu=args.pop("gpu",0)
     if gpu<0:
         raise ValueError("Invalid GPU")
+    for key in ("frames","edge","fps"):
+        if args.get(key) is not None and not 0<args[key]<float("inf"):
+            raise Error("INVALID_OPTION",key)
+    if args.get("time") is not None and not 0<=args["time"]<=1:
+        raise Error("INVALID_OPTION","Mesh time must be in [0,1]")
+    if args.get("masks"):
+        args["masks"]=str(Path(args["masks"]).resolve())
     background=args.pop("background",False)
     spec=dict(action=action,run_id=uuid.uuid4().hex,state="running",started=time.time(),gpu=gpu,
               stats={},artifacts={},completed=[],options=args)
