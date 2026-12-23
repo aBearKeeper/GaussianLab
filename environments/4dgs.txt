@@ -1,0 +1,13 @@
+numpy==1.24.4
+pillow<11
+imageio[ffmpeg]
+open3d==0.18.0
+matplotlib
+opencv-python<4.12
+plyfile
+lpips
+pytorch-msssim
+ninja
+tqdm
+scipy
+setuptools<70

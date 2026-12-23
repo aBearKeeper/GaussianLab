@@ -1,0 +1,332 @@
+diff --git a/arguments/__init__.py b/arguments/__init__.py
+index 7f2e8d6..23edabd 100644
+--- a/arguments/__init__.py
++++ b/arguments/__init__.py
+@@ -51,6 +51,7 @@ class ModelParams(ParamGroup):
+         self._model_path = ""
+         self._images = "images"
+         self._resolution = -1
++        self.dnerf_size = 800
+         self._white_background = True
+         self.data_device = "cuda"
+         self.eval = True
+diff --git a/render.py b/render.py
+index 35a4db2..a272e9c 100644
+--- a/render.py
++++ b/render.py
+@@ -23,27 +23,18 @@ from argparse import ArgumentParser
+ from arguments import ModelParams, PipelineParams, get_combined_args, ModelHiddenParams
+ from gaussian_renderer import GaussianModel
+ from time import time
+-import threading
+ import concurrent.futures
+ def multithread_write(image_list, path):
+-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=None)
+-    def write_image(image, count, path):
+-        try:
+-            torchvision.utils.save_image(image, os.path.join(path, '{0:05d}'.format(count) + ".png"))
+-            return count, True
+-        except:
+-            return count, False
+-        
+-    tasks = []
+-    for index, image in enumerate(image_list):
+-        tasks.append(executor.submit(write_image, image, index, path))
+-    executor.shutdown()
+-    for index, status in enumerate(tasks):
+-        if status == False:
+-            write_image(image_list[index], index, path)
++    def write_image(item):
++        index, image = item
++        torchvision.utils.save_image(image, os.path.join(path, f"{index:05d}.png"))
++
++    with concurrent.futures.ThreadPoolExecutor() as executor:
++        for _ in executor.map(write_image, enumerate(image_list)):
++            pass
+     
+ to8b = lambda x : (255*np.clip(x.cpu().numpy(),0,1)).astype(np.uint8)
+-def render_set(model_path, name, iteration, views, gaussians, pipeline, background, cam_type):
++def render_set(model_path, name, iteration, views, gaussians, pipeline, background, cam_type, progress=None):
+     render_path = os.path.join(model_path, name, "ours_{}".format(iteration), "renders")
+     gts_path = os.path.join(model_path, name, "ours_{}".format(iteration), "gt")
+ 
+@@ -53,6 +44,8 @@ def render_set(model_path, name, iteration, views, gaussians, pipeline, backgrou
+     gt_list = []
+     render_list = []
+     print("point nums:",gaussians._xyz.shape[0])
++    if not len(views):
++        raise ValueError(f"No {name} cameras to render")
+     for idx, view in enumerate(tqdm(views, desc="Rendering progress")):
+         if idx == 0:time1 = time()
+         
+@@ -65,6 +58,8 @@ def render_set(model_path, name, iteration, views, gaussians, pipeline, backgrou
+             else:
+                 gt  = view['image'].cuda()
+             gt_list.append(gt)
++        if progress is not None:
++            progress(name, idx + 1, len(views))
+ 
+     time2=time()
+     print("FPS:",(len(views)-1)/(time2-time1))
+@@ -74,8 +69,9 @@ def render_set(model_path, name, iteration, views, gaussians, pipeline, backgrou
+     multithread_write(render_list, render_path)
+ 
+     
+-    imageio.mimwrite(os.path.join(model_path, name, "ours_{}".format(iteration), 'video_rgb.mp4'), render_images, fps=30)
+-def render_sets(dataset : ModelParams, hyperparam, iteration : int, pipeline : PipelineParams, skip_train : bool, skip_test : bool, skip_video: bool):
++    imageio.mimwrite(os.path.join(model_path, name, "ours_{}".format(iteration), 'video_rgb.mp4'), render_images, fps=30, macro_block_size=2)
++def render_sets(dataset : ModelParams, hyperparam, iteration : int, pipeline : PipelineParams,
++                skip_train : bool, skip_test : bool, skip_video: bool, *, output_path=None, progress=None):
+     with torch.no_grad():
+         gaussians = GaussianModel(dataset.sh_degree, hyperparam)
+         scene = Scene(dataset, gaussians, load_iteration=iteration, shuffle=False)
+@@ -83,13 +79,14 @@ def render_sets(dataset : ModelParams, hyperparam, iteration : int, pipeline : P
+         bg_color = [1,1,1] if dataset.white_background else [0, 0, 0]
+         background = torch.tensor(bg_color, dtype=torch.float32, device="cuda")
+ 
++        destination = output_path if output_path is not None else dataset.model_path
+         if not skip_train:
+-            render_set(dataset.model_path, "train", scene.loaded_iter, scene.getTrainCameras(), gaussians, pipeline, background,cam_type)
++            render_set(destination, "train", scene.loaded_iter, scene.getTrainCameras(), gaussians, pipeline, background, cam_type, progress)
+ 
+         if not skip_test:
+-            render_set(dataset.model_path, "test", scene.loaded_iter, scene.getTestCameras(), gaussians, pipeline, background,cam_type)
++            render_set(destination, "test", scene.loaded_iter, scene.getTestCameras(), gaussians, pipeline, background, cam_type, progress)
+         if not skip_video:
+-            render_set(dataset.model_path,"video",scene.loaded_iter,scene.getVideoCameras(),gaussians,pipeline,background,cam_type)
++            render_set(destination, "video", scene.loaded_iter, scene.getVideoCameras(), gaussians, pipeline, background, cam_type, progress)
+ if __name__ == "__main__":
+     # Set up command line argument parser
+     parser = ArgumentParser(description="Testing script parameters")
+@@ -112,4 +109,4 @@ if __name__ == "__main__":
+     # Initialize system state (RNG)
+     safe_state(args.quiet)
+ 
+-    render_sets(model.extract(args), hyperparam.extract(args), args.iteration, pipeline.extract(args), args.skip_train, args.skip_test, args.skip_video)
+\ No newline at end of file
++    render_sets(model.extract(args), hyperparam.extract(args), args.iteration, pipeline.extract(args), args.skip_train, args.skip_test, args.skip_video)
+diff --git a/scene/__init__.py b/scene/__init__.py
+index e298d59..119cf16 100644
+--- a/scene/__init__.py
++++ b/scene/__init__.py
+@@ -47,7 +47,10 @@ class Scene:
+             dataset_type="colmap"
+         elif os.path.exists(os.path.join(args.source_path, "transforms_train.json")):
+             print("Found transforms_train.json file, assuming Blender data set!")
+-            scene_info = sceneLoadTypeCallbacks["Blender"](args.source_path, args.white_background, args.eval, args.extension)
++            scene_info = sceneLoadTypeCallbacks["Blender"](
++                args.source_path, args.white_background, args.eval, args.extension,
++                getattr(args, "dnerf_size", 800),
++            )
+             dataset_type="blender"
+         elif os.path.exists(os.path.join(args.source_path, "poses_bounds.npy")):
+             scene_info = sceneLoadTypeCallbacks["dynerf"](args.source_path, args.white_background, args.eval)
+@@ -107,4 +110,4 @@ class Scene:
+     def getTestCameras(self, scale=1.0):
+         return self.test_camera
+     def getVideoCameras(self, scale=1.0):
+-        return self.video_camera
+\ No newline at end of file
++        return self.video_camera
+diff --git a/scene/dataset_readers.py b/scene/dataset_readers.py
+index 8a6cc42..c0b5481 100644
+--- a/scene/dataset_readers.py
++++ b/scene/dataset_readers.py
+@@ -197,7 +197,7 @@ def readColmapSceneInfo(path, images, eval, llffhold=8):
+                            nerf_normalization=nerf_normalization,
+                            ply_path=ply_path)
+     return scene_info
+-def generateCamerasFromTransforms(path, template_transformsfile, extension, maxtime):
++def generateCamerasFromTransforms(path, template_transformsfile, extension, maxtime, size=800):
+     trans_t = lambda t : torch.Tensor([
+     [1,0,0,0],
+     [0,1,0,0],
+@@ -240,7 +240,7 @@ def generateCamerasFromTransforms(path, template_transformsfile, extension, maxt
+         image_name = Path(cam_name).stem
+         image = Image.open(image_path)
+         im_data = np.array(image.convert("RGBA"))
+-        image = PILtoTorch(image,(800,800))
++        image = PILtoTorch(image, (size, size))
+         break
+     # format information
+     for idx, (time, poses) in enumerate(zip(render_times,render_poses)):
+@@ -256,7 +256,7 @@ def generateCamerasFromTransforms(path, template_transformsfile, extension, maxt
+                             image_path=None, image_name=None, width=image.shape[1], height=image.shape[2],
+                             time = time, mask=None))
+     return cam_infos
+-def readCamerasFromTransforms(path, transformsfile, white_background, extension=".png", mapper = {}):
++def readCamerasFromTransforms(path, transformsfile, white_background, extension=".png", mapper = {}, size=800):
+     cam_infos = []
+ 
+     with open(os.path.join(path, transformsfile)) as json_file:
+@@ -285,7 +285,7 @@ def readCamerasFromTransforms(path, transformsfile, white_background, extension=
+             norm_data = im_data / 255.0
+             arr = norm_data[:,:,:3] * norm_data[:, :, 3:4] + bg * (1 - norm_data[:, :, 3:4])
+             image = Image.fromarray(np.array(arr*255.0, dtype=np.byte), "RGB")
+-            image = PILtoTorch(image,(800,800))
++            image = PILtoTorch(image, (size, size))
+             fovy = focal2fov(fov2focal(fovx, image.shape[1]), image.shape[2])
+             FovY = fovy 
+             FovX = fovx
+@@ -310,14 +310,16 @@ def read_timeline(path):
+         timestamp_mapper[time] = time/max_time_float
+ 
+     return timestamp_mapper, max_time_float
+-def readNerfSyntheticInfo(path, white_background, eval, extension=".png"):
++def readNerfSyntheticInfo(path, white_background, eval, extension=".png", size=800):
++    if size <= 0:
++        raise ValueError("D-NeRF image size must be positive")
+     timestamp_mapper, max_time = read_timeline(path)
+     print("Reading Training Transforms")
+-    train_cam_infos = readCamerasFromTransforms(path, "transforms_train.json", white_background, extension, timestamp_mapper)
++    train_cam_infos = readCamerasFromTransforms(path, "transforms_train.json", white_background, extension, timestamp_mapper, size)
+     print("Reading Test Transforms")
+-    test_cam_infos = readCamerasFromTransforms(path, "transforms_test.json", white_background, extension, timestamp_mapper)
++    test_cam_infos = readCamerasFromTransforms(path, "transforms_test.json", white_background, extension, timestamp_mapper, size)
+     print("Generating Video Transforms")
+-    video_cam_infos = generateCamerasFromTransforms(path, "transforms_train.json", extension, max_time)
++    video_cam_infos = generateCamerasFromTransforms(path, "transforms_train.json", extension, max_time, size)
+     if not eval:
+         train_cam_infos.extend(test_cam_infos)
+         test_cam_infos = []
+diff --git a/train.py b/train.py
+index 973f822..ee8c9a7 100644
+--- a/train.py
++++ b/train.py
+@@ -40,7 +40,7 @@ except ImportError:
+     TENSORBOARD_FOUND = False
+ def scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_iterations, 
+                          checkpoint_iterations, checkpoint, debug_from,
+-                         gaussians, scene, stage, tb_writer, train_iter,timer):
++                         gaussians, scene, stage, tb_writer, train_iter, timer, use_gui=True, progress=None):
+     first_iter = 0
+ 
+     gaussians.training_setup(opt)
+@@ -106,9 +106,9 @@ def scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_i
+                             # 
+     count = 0
+     for iteration in range(first_iter, final_iter+1):        
+-        if network_gui.conn == None:
++        if use_gui and network_gui.conn is None:
+             network_gui.try_connect()
+-        while network_gui.conn != None:
++        while use_gui and network_gui.conn is not None:
+             try:
+                 net_image_bytes = None
+                 custom_cam, do_training, pipe.convert_SHs_python, pipe.compute_cov3D_python, keep_alive, scaling_modifer = network_gui.receive()
+@@ -235,8 +235,10 @@ def scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_i
+                                           "psnr": f"{psnr_:.{2}f}",
+                                           "point":f"{total_point}"})
+                 progress_bar.update(10)
+-            if iteration == opt.iterations:
++            if iteration == final_iter:
+                 progress_bar.close()
++            if progress is not None and (iteration == 1 or iteration % 10 == 0 or iteration == final_iter):
++                progress(stage, iteration, final_iter)
+ 
+             # Log and save
+             timer.pause()
+@@ -294,28 +296,32 @@ def scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_i
+             if (iteration in checkpoint_iterations):
+                 print("\n[ITER {}] Saving Checkpoint".format(iteration))
+                 torch.save((gaussians.capture(), iteration), scene.model_path + "/chkpnt" +f"_{stage}_" + str(iteration) + ".pth")
+-def training(dataset, hyper, opt, pipe, testing_iterations, saving_iterations, checkpoint_iterations, checkpoint, debug_from, expname):
+-    # first_iter = 0
+-    tb_writer = prepare_output_and_logger(expname)
++def training(dataset, hyper, opt, pipe, testing_iterations, saving_iterations, checkpoint_iterations,
++             checkpoint, debug_from, run_args, progress=None):
++    tb_writer = prepare_output_and_logger(run_args)
+     gaussians = GaussianModel(dataset.sh_degree, hyper)
+-    dataset.model_path = args.model_path
++    dataset.model_path = run_args.model_path
+     timer = Timer()
+     scene = Scene(dataset, gaussians, load_coarse=None)
+     timer.start()
+     scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_iterations,
+                              checkpoint_iterations, checkpoint, debug_from,
+-                             gaussians, scene, "coarse", tb_writer, opt.coarse_iterations,timer)
++                             gaussians, scene, "coarse", tb_writer, opt.coarse_iterations, timer,
++                             not run_args.no_gui, progress)
+     scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_iterations,
+                          checkpoint_iterations, checkpoint, debug_from,
+-                         gaussians, scene, "fine", tb_writer, opt.iterations,timer)
++                         gaussians, scene, "fine", tb_writer, opt.iterations, timer,
++                         not run_args.no_gui, progress)
++    if tb_writer is not None:
++        tb_writer.close()
+ 
+-def prepare_output_and_logger(expname):    
++def prepare_output_and_logger(args):
+     if not args.model_path:
+         # if os.getenv('OAR_JOB_ID'):
+         #     unique_str=os.getenv('OAR_JOB_ID')
+         # else:
+         #     unique_str = str(uuid.uuid4())
+-        unique_str = expname
++        unique_str = args.expname
+ 
+         args.model_path = os.path.join("./output/", unique_str)
+     # Set up output folder
+@@ -389,18 +395,15 @@ def setup_seed(seed):
+      np.random.seed(seed)
+      random.seed(seed)
+      torch.backends.cudnn.deterministic = True
+-if __name__ == "__main__":
+-    # Set up command line argument parser
+-    # torch.set_default_tensor_type('torch.FloatTensor')
+-    torch.cuda.empty_cache()
++def training_args(argv=None):
+     parser = ArgumentParser(description="Training script parameters")
+-    setup_seed(6666)
+     lp = ModelParams(parser)
+     op = OptimizationParams(parser)
+     pp = PipelineParams(parser)
+     hp = ModelHiddenParams(parser)
+     parser.add_argument('--ip', type=str, default="127.0.0.1")
+     parser.add_argument('--port', type=int, default=6009)
++    parser.add_argument('--no_gui', action='store_true')
+     parser.add_argument('--debug_from', type=int, default=-1)
+     parser.add_argument('--detect_anomaly', action='store_true', default=False)
+     parser.add_argument("--test_iterations", nargs="+", type=int, default=[3000,7000,14000])
+@@ -411,22 +414,37 @@ if __name__ == "__main__":
+     parser.add_argument("--expname", type=str, default = "")
+     parser.add_argument("--configs", type=str, default = "")
+     
+-    args = parser.parse_args(sys.argv[1:])
+-    args.save_iterations.append(args.iterations)
++    args = parser.parse_args(argv)
+     if args.configs:
+         import mmcv
+         from utils.params_utils import merge_hparams
+         config = mmcv.Config.fromfile(args.configs)
+         args = merge_hparams(args, config)
++    if args.iterations not in args.save_iterations:
++        args.save_iterations.append(args.iterations)
++    return args, (lp, hp, op, pp)
++
++
++def run_training(args, groups, progress=None):
++    lp, hp, op, pp = groups
++    torch.cuda.empty_cache()
++    setup_seed(6666)
+     print("Optimizing " + args.model_path)
+ 
+     # Initialize system state (RNG)
+     safe_state(args.quiet)
+ 
+     # Start GUI server, configure and run training
+-    network_gui.init(args.ip, args.port)
++    if not args.no_gui:
++        network_gui.init(args.ip, args.port)
+     torch.autograd.set_detect_anomaly(args.detect_anomaly)
+-    training(lp.extract(args), hp.extract(args), op.extract(args), pp.extract(args), args.test_iterations, args.save_iterations, args.checkpoint_iterations, args.start_checkpoint, args.debug_from, args.expname)
++    training(lp.extract(args), hp.extract(args), op.extract(args), pp.extract(args),
++             args.test_iterations, args.save_iterations, args.checkpoint_iterations,
++             args.start_checkpoint, args.debug_from, args, progress)
+ 
+     # All done
+     print("\nTraining complete.")
++
++
++if __name__ == "__main__":
++    run_training(*training_args())

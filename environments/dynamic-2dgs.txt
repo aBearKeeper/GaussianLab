@@ -1,0 +1,9 @@
+-r 4dgs.txt
+piq==0.8.0
+trimesh
+fvcore
+iopath
+dearpygui
+scikit-image
+pyyaml
+imageio-ffmpeg

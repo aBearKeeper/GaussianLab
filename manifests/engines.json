@@ -1,0 +1,44 @@
+{
+  "4dgs": {
+    "repo": "hustvl/4DGaussians",
+    "revision": "843d5ac636c37e4b611242287754f3d4ed150144",
+    "python": "3.8",
+    "operations": [
+      "reconstruct",
+      "render",
+      "evaluate",
+      "export"
+    ],
+    "extensions": {
+      "depth-diff-gaussian-rasterization": [
+        "https://github.com/ingra14m/depth-diff-gaussian-rasterization",
+        "e49506654e8e11ed8a62d22bcb693e943fdecacf"
+      ],
+      "simple-knn": [
+        "https://gitlab.inria.fr/bkerbl/simple-knn",
+        "44f764299fa305faf6ec5ebd99939e0508331503"
+      ]
+    }
+  },
+  "dynamic-2dgs": {
+    "repo": "hustvl/Dynamic-2DGS",
+    "revision": "ab4cafd69df1d2c31540e8d9fc612349df13a511",
+    "python": "3.8",
+    "operations": [
+      "reconstruct",
+      "render",
+      "evaluate",
+      "extract-mesh",
+      "export"
+    ]
+  },
+  "longaussian": {
+    "repo": "hustvl/LonGaussian",
+    "revision": "9ad3893f3fcc0dca55f6a20932fec1b560a71b69",
+    "python": "3.11",
+    "operations": [
+      "reconstruct",
+      "export"
+    ]
+  }
+}
