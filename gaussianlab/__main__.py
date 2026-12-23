@@ -19,7 +19,32 @@ def main(argv=None):
     doc.add_argument("--method",choices=choices)
     doc.add_argument("--gpu",type=int,default=0)
     commands.add_parser("weights").add_argument("--download",action="store_true")
-    # task options
+    for name in ("reconstruct","render","evaluate","extract-mesh","export","prepare","inspect"):
+        task = commands.add_parser(name, allow_abbrev=False)
+        if name in ("reconstruct", "prepare", "inspect"):
+            task.add_argument("--input",required=True)
+            task.add_argument("--method", choices=list(METHODS),required=name!="inspect")
+            task.add_argument("--profile",choices=["smoke","standard"],default="smoke")
+            task.add_argument("--frames",type=int)
+            task.add_argument("--order",choices=["filename"])
+            task.add_argument("--masks")
+            task.add_argument("--fps",type=float)
+            task.add_argument("--intrinsics",nargs=4,type=float,metavar=("FX","FY","CX","CY"))
+            task.add_argument("--crop",nargs=4,type=int)
+            task.add_argument("--edge",type=int)
+        else:
+            task.add_argument("--run",required=True)
+            if name=="extract-mesh":
+                select=task.add_mutually_exclusive_group()
+                select.add_argument("--time", type=float)
+                select.add_argument("--frames",type=int)
+            if name=="export":
+                task.add_argument("--output",required=True)
+        task.add_argument("--gpu",type=int,default=0)
+        task.add_argument("--background",action="store_true")
+    for name in ("result","status","cancel"):
+        commands.add_parser(name).add_argument("run")
+    commands.add_parser("runs")
     for p in commands.choices.values():
         p.add_argument("--json",action="store_true",help="JSON output (default)")
     args=vars(parser.parse_args(argv))
