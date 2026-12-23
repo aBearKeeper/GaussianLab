@@ -11,6 +11,13 @@ class Installation(unittest.TestCase):
             self.assertIn("conda", instructions["commands"][0])
             self.assertNotIn("/data3/", str(instructions))
 
+    def test_dynamic_extension_pins(self):
+        commands = install("dynamic-2dgs", dry_run=True)["commands"]
+        urls = [arg for cmd in commands for arg in cmd if arg.startswith("git+")]
+        self.assertEqual(len(urls), 2)
+        for url in urls:
+            self.assertRegex(url, r"@[0-9a-f]{40}$")
+
     def test_weights(self):
         self.assertEqual(len(WEIGHTS), 4)
         self.assertTrue(all(len(h) == 64 for h in WEIGHTS.values()))

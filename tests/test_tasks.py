@@ -40,6 +40,15 @@ class TaskTests(unittest.TestCase):
             )
         (self.data / "img.png").touch()
 
+    def test_inspect_raw_photos(self):
+        photos = self.home / "photos"
+        photos.mkdir()
+        for name in ("a.png", "b.JPG", "notes.txt"):
+            (photos / name).touch()
+        self.assertEqual(api.execute("inspect", input=photos)["frames"], {"images": 2})
+        with self.assertRaises(Error):
+            api.execute("inspect", input=photos / "a.png")
+
     def train(self, run):
         dest = run / "model"
         write(run / "resolved.json", dict(model=dict(model_path=str(dest)), iterations=700))

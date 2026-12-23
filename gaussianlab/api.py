@@ -7,9 +7,9 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 
-from .core import ROOT, HOME, METHODS, Error, interpreter, environment, read, write
+from .core import IMAGE_SUFFIXES, ROOT, HOME, METHODS, Error, interpreter, environment, read, write
 from .fetch import source
 from .fourd import dataset_info
 
@@ -70,30 +70,32 @@ def validate_model(model, method):
 @contextmanager
 def measure(run, phase, spec):
     started = time.monotonic()
-    sampler = None
+    from .process import process_tree
+
     log = run / (phase + ".gpu.csv")
     with log.open("wb") as out:
         try:
-            if shutil.which("nvidia-smi") and phase != "prepare":
-                sampler = subprocess.Popen(
-                    [
-                        "nvidia-smi",
-                        "--query-gpu=memory.used",
-                        "--format=csv,noheader,nounits",
-                        "-i",
-                        str(spec["gpu"]),
-                        "-lms",
-                        "100",
-                    ],
-                    stdout=out,
-                    stderr=subprocess.DEVNULL,
-                )
-                time.sleep(0.2)
-            yield
+            with ExitStack() as children:
+                if shutil.which("nvidia-smi") and phase != "prepare":
+                    children.enter_context(
+                        process_tree(
+                            [
+                                "nvidia-smi",
+                                "--query-gpu=memory.used",
+                                "--format=csv,noheader,nounits",
+                                "-i",
+                                str(spec["gpu"]),
+                                "-lms",
+                                "100",
+                            ],
+                            stdout=out,
+                            stderr=subprocess.DEVNULL,
+                            handshake=False,
+                        )
+                    )
+                    time.sleep(0.2)
+                yield
         finally:
-            if sampler:
-                sampler.terminate()
-                sampler.wait()
             out.flush()
             values = [int(line) for line in log.read_text().splitlines() if line.strip().isdigit()]
             spec["stats"][phase] = dict(
@@ -309,7 +311,25 @@ def execute(action, **args):
         lon = (path / "transforms.json").is_file() and (path / "images_8").is_dir()
         kind = "dnerf" if native else "dl3dv" if lon else "images" if path.is_dir() else "video"
         if action == "inspect":
-            return dict(path=str(path), kind=kind, frames=dataset_info(path) if native else None)
+            counts = None
+            if native:
+                counts = dataset_info(path)
+            elif lon:
+                from .lon import scene_input
+
+                _, files = scene_input(path, args.get("frames"))
+                counts = {"context": len(files)}
+            elif kind == "images":
+                counts = {
+                    "images": sum(
+                        p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES for p in path.iterdir()
+                    )
+                }
+                if not counts["images"]:
+                    raise Error("INVALID_DATASET", "Directory contains no supported images")
+            elif path.suffix.lower() in IMAGE_SUFFIXES:
+                raise Error("INVALID_DATASET", "Provide an ordered directory of images")
+            return dict(path=str(path), kind=kind, frames=counts)
         spec.update(dataset=path.name, dataset_path=str(path), profile=args.get("profile", "smoke"))
         if native and method == "longaussian" or lon and method != "longaussian":
             raise Error("INVALID_DATASET", "Input schema does not match the engine")

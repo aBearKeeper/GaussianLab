@@ -99,6 +99,7 @@ def plan(method):
             str(dest),
             "python=" + METHODS.get(method, {}).get("python", "3.11"),
             "pip",
+            "wheel",
         ]
     ]
     pip = [str(p), "-m", "pip", "install"]
@@ -137,7 +138,7 @@ def plan(method):
                 pip
                 + [
                     "--no-build-isolation",
-                    "git+https://github.com/facebookresearch/pytorch3d.git@v0.7.8",
+                    "git+https://github.com/facebookresearch/pytorch3d.git@2f11ddc5ee7d6bd56f2fb6744a16776fab6536f7",
                     "git+https://github.com/NVlabs/nvdiffrast.git@c5caf7bdb8a2448acc491a9faa47753972edd380",
                 ]
             )

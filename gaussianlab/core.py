@@ -34,6 +34,7 @@ def write(path, data):
         tmp.unlink(missing_ok=True)
 
 
+IMAGE_SUFFIXES = (".png", ".jpeg", ".jpg", ".webp", ".tiff")
 METHODS = read(ASSETS / "manifests/engines.json")
 WEIGHTS = read(ASSETS / "manifests/weights.json")
 

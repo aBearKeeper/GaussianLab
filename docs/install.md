@@ -29,7 +29,7 @@ python -m gaussianlab doctor --method media
 | 方法 | 推荐起点 | 特别检查 |
 |---|---|---|
 | 4dgs | Python 3.8，torch 2.1 cu121 | 深度光栅化器返回颜色、半径和深度。普通 3DGS 的同名模块可能不兼容 |
-| dynamic-2dgs | Python 3.8，torch 2.1 cu121 | Surfel 光栅化、simple-knn、PyTorch3D、nvdiffrast 和 Open3D |
+| dynamic-2dgs | Python 3.8，torch 2.1 cu121 | Surfel 光栅化、simple-knn、PyTorch3D v0.7.5、nvdiffrast 和 Open3D |
 | longaussian | Linux Python 3.11，torch 2.6 cu124 | 使用上游 requirements-lock.txt、gsplat、AllTracker 及四份权重 |
 | media | Python 3.11 | PyCOLMAP CPU 模式，PATH 另需 FFmpeg |
 

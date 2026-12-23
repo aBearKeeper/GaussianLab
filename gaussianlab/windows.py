@@ -54,7 +54,7 @@ class ExtendedLimits(ctypes.Structure):
 
 
 @contextmanager
-def process_tree(command, **kwargs):
+def process_tree(command, handshake=True, **kwargs):
     """Keep the launcher blocked on stdin until it is contained in the job."""
     api = ctypes.WinDLL("kernel32", use_last_error=True)
     api.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
@@ -89,7 +89,8 @@ def process_tree(command, **kwargs):
                 raise ctypes.WinError(ctypes.get_last_error())
         finally:
             api.CloseHandle(handle)
-        process.stdin.write(b"1")
+        if handshake:
+            process.stdin.write(b"1")
         process.stdin.close()
         yield process
     finally:

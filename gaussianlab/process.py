@@ -22,7 +22,7 @@ else:
             yield True
 
     @contextmanager
-    def process_tree(command, **kwargs):
+    def process_tree(command, handshake=True, **kwargs):
         # The stage cannot start until its process-group guardian is listening.
         # A pipe closes on abrupt worker death as well as normal shutdown.
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, start_new_session=True, **kwargs)
@@ -40,7 +40,8 @@ except ProcessLookupError:
                 start_new_session=True,
                 stdin=subprocess.PIPE,
             )
-            proc.stdin.write(b"1")
+            if handshake:
+                proc.stdin.write(b"1")
             proc.stdin.close()
             yield proc
         finally:

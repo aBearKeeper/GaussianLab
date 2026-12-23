@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from .core import read, write, Error
+from .core import read, write, Error, IMAGE_SUFFIXES
 
 
 def sample(items, limit):
@@ -19,11 +19,7 @@ def sample(items, limit):
 def sources(run, path, options):
     limit = options.get("frames")
     if path.is_dir():
-        images = [
-            p
-            for p in path.iterdir()
-            if p.suffix.lower() in (".png", ".jpeg", ".jpg", ".webp", ".tiff")
-        ]
+        images = [p for p in path.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES]
         if not images:
             raise Error("INVALID_DATASET", "No images in directory")
         if options.get("order") == "filename":
