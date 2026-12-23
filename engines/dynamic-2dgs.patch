@@ -1,0 +1,47 @@
+--- a/train_gui.py
++++ b/train_gui.py
+@@ -23,11 +23,11 @@
+ import tqdm
+ from argparse import ArgumentParser, Namespace
+ from arguments import ModelParams, PipelineParams, OptimizationParams
+-from train import training_report
++
+ import math
+ from cam_utils import OrbitCamera
+ import numpy as np
+-import dearpygui.dearpygui as dpg
++
+ import imageio
+ import datetime
+ from PIL import Image
+@@ -391,7 +391,9 @@
+             self.gaussians.max_radii2D[visibility_filter] = torch.max(self.gaussians.max_radii2D[visibility_filter], radii[visibility_filter])
+ 
+             # Log and save
+-            cur_psnr, cur_ssim, cur_lpips, cur_ms_ssim, cur_alex_lpips = training_report(self.tb_writer, self.iteration, Ll1, loss, l1_loss, self.iter_start.elapsed_time(self.iter_end), self.testing_iterations, self.scene, render, (self.pipe, self.background), self.deform, self.dataset.load2gpu_on_the_fly, self.progress_bar)
++            if self.iteration in self.testing_iterations:
++                from train import training_report
++                cur_psnr, cur_ssim, cur_lpips, cur_ms_ssim, cur_alex_lpips = training_report(self.tb_writer, self.iteration, Ll1, loss, l1_loss, self.iter_start.elapsed_time(self.iter_end), self.testing_iterations, self.scene, render, (self.pipe, self.background), self.deform, self.dataset.load2gpu_on_the_fly, self.progress_bar)
+             if self.iteration in self.testing_iterations:
+                 if cur_psnr.item() > self.best_psnr:
+                     self.best_psnr = cur_psnr.item()
+--- a/utils/mesh_utils.py
++++ b/utils/mesh_utils.py
+@@ -34,7 +34,7 @@
+     triangle_clusters = np.asarray(triangle_clusters)
+     cluster_n_triangles = np.asarray(cluster_n_triangles)
+     cluster_area = np.asarray(cluster_area)
+-    n_cluster = np.sort(cluster_n_triangles.copy())[-cluster_to_keep]
++    n_cluster = np.sort(cluster_n_triangles.copy())[-min(cluster_to_keep,len(cluster_n_triangles))]
+     n_cluster = max(n_cluster, 50) # filter meshes smaller than 50
+     triangles_to_remove = cluster_n_triangles[triangle_clusters] < n_cluster
+     mesh_0.remove_triangles_by_mask(triangles_to_remove)
+@@ -183,7 +183,7 @@
+             
+             # if we have mask provided, use it
+             if mask_backgrond and (self.viewpoint_stack[i].gt_alpha_mask is not None):
+-                depth[(self.viewpoint_stack[i].gt_alpha_mask < 0.5)] = 0
++                depth[(self.viewpoint_stack[i].gt_alpha_mask.cpu() < 0.5)] = 0
+ 
+             # make open3d rgbd
+             rgbd = o3d.geometry.RGBDImage.create_from_color_and_depth(

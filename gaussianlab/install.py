@@ -17,6 +17,12 @@ def patch(method):
         return
     cwd = source(method)
     env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(cwd.parent))
+    # Some published archives mix CRLF and LF within the Python tree.
+    for line in path.read_text(encoding="utf8").splitlines():
+        if line.startswith("+++ b/"):
+            target=cwd/line[6:]
+            if b"\r\n" in target.read_bytes():
+                target.write_bytes(target.read_bytes().replace(b"\r\n",b"\n"))
     def apply(*args):
         return subprocess.run(["git", "apply", "--no-index", "--whitespace=nowarn", *args, str(path)],
                               cwd=cwd, env=env, capture_output=True)

@@ -7,3 +7,4 @@ dearpygui
 scikit-image
 pyyaml
 imageio-ffmpeg
+mediapy
