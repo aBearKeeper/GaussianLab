@@ -1,6 +1,8 @@
-# 安装与环境复用
+# Installation and environment reuse
 
-管理入口推荐 Python 3.11，直接在项目根目录执行 `python -m gaussianlab`。可选 `python -m pip install -e .` 以启用 gaussianlab 命令。若使用 wheel，默认数据目录为用户目录下的 .gaussianlab。建议显式指定一个有足够空间的工作区，所有对话保持相同设置。
+**English** · [简体中文](install_zh.md) · [Home](../README.md)
+
+Run `python -m gaussianlab` from the repository root. Python 3.11 is recommended for this command. To enable the `gaussianlab` command, run `python -m pip install -e .`. The default workspace is `.lab/` in a checkout or `.gaussianlab` in your home directory for a wheel installation. Choose a workspace with enough disk space and keep it consistent across sessions.
 
 ```sh
 export GAUSSIANLAB_HOME=/path/to/workspace
@@ -9,9 +11,11 @@ python -m gaussianlab install dynamic-2dgs
 python -m gaussianlab doctor --method dynamic-2dgs --gpu 0
 ```
 
-PowerShell 设置用 `$env:GAUSSIANLAB_HOME = 'D:\GaussianLabData'`。将引擎名换成 4dgs、dynamic-2dgs、longaussian 或 media。Git 负责应用补丁。首次获取源码需要 GitHub 或本地已准备的同版本缓存。离线迁移时复制 sources/METHOD 整个目录，包含 source.json 及嵌套的 loger/submodules/alltracker。安装与运行使用受信任的代码、数据清单和权重。
+In PowerShell, set `$env:GAUSSIANLAB_HOME = 'D:\GaussianLabData'`. Replace the method in the example with `4dgs`, `dynamic-2dgs`, `longaussian` or `media`.
 
-## 有现成环境
+Git applies the patches. The first source download requires access to GitHub or a local cache of the pinned revision. For offline transfers, copy the entire `sources/METHOD` directory, including `source.json` and, for LonGaussian, the nested `loger/submodules/alltracker` directory. Use trusted code, dataset manifests and weights.
+
+## Reuse an existing environment
 
 ```sh
 python -m gaussianlab install 4dgs --python /path/to/cuda/bin/python
@@ -20,22 +24,26 @@ python -m gaussianlab doctor --method 4dgs
 python -m gaussianlab doctor --method media
 ```
 
-绑定命令只记录解释器绝对路径并准备引擎源码。要隔离新增的包，可先用已有解释器运行 `python -m venv --system-site-packages /path/to/new-env` 再绑定新解释器。不要原地更新用户已有的研究环境。工作区下的 config.json 是本机绑定，迁移后需重新绑定。只获取源码用 `install METHOD --source-only`。
+Binding records the absolute interpreter path and prepares the engine source. To isolate new packages, use the existing interpreter to run `python -m venv --system-site-packages /path/to/new-env`, then bind the new interpreter. Leave the original research environment intact.
 
-## 从空环境安装
+The workspace file `config.json` holds machine-specific bindings. Bind the interpreters again after moving to another machine. To fetch the source alone, use `install METHOD --source-only`.
 
-自动配方依赖 Conda、Git、足够的磁盘空间。准备与 torch 构建匹配的 CUDA Toolkit、受支持的 C++ 编译器和 NVIDIA 驱动。Linux 设置 CUDA_HOME 和 PATH，Windows 使用已配置 MSVC 和 nvcc 的开发者终端。先用 dry-run 检查参数数组。创建失败时先检查工作区 envs 下的残留，保留日志并使用新工作区或显式绑定修复后的解释器。
+## Install from scratch
 
-| 方法 | 推荐起点 | 特别检查 |
+The automated recipes require Conda, Git and sufficient disk space. Prepare an NVIDIA driver, a supported C++ compiler and a CUDA Toolkit compatible with the PyTorch build. On Linux, set `CUDA_HOME` and `PATH`. On Windows, use a developer shell configured for MSVC and `nvcc`.
+
+Review the command arguments with `--dry-run`. If setup fails, check for partial environments in the workspace’s `envs/` directory. Keep the logs and either use a fresh workspace or bind a repaired interpreter explicitly.
+
+| Method | Suggested starting point | Checks |
 |---|---|---|
-| 4dgs | Python 3.8，torch 2.1 cu121 | 深度光栅化器返回颜色、半径和深度。普通 3DGS 的同名模块可能不兼容 |
-| dynamic-2dgs | Python 3.8，torch 2.1 cu121 | Surfel 光栅化、simple-knn、PyTorch3D v0.7.5、nvdiffrast 和 Open3D |
-| longaussian | Linux Python 3.11，torch 2.6 cu124 | 使用上游 requirements-lock.txt、gsplat、AllTracker 及四份权重 |
-| media | Python 3.11 | PyCOLMAP CPU 模式，PATH 另需 FFmpeg |
+| `4dgs` | Python 3.8, PyTorch 2.1 cu121 | The rasterizer must return color, radii and depth. The standard 3DGS module with the same name may be incompatible. |
+| `dynamic-2dgs` | Python 3.8, PyTorch 2.1 cu121 | Surfel rasterizer, simple-knn, PyTorch3D v0.7.5, nvdiffrast and Open3D |
+| `longaussian` | Linux, Python 3.11, PyTorch 2.6 cu124 | Upstream `requirements-lock.txt`, gsplat, AllTracker and four weight files |
+| `media` | Python 3.11 | PyCOLMAP in CPU mode and FFmpeg on `PATH` |
 
-4DGS 使用固定的 D-NeRF 参数，不需要 MMCV 解析外部配置。两个逐场景引擎均需独立编译扩展。为避免多次编译占满内存可设置 MAX_JOBS。权重、扩展编译缓存和样例会占用额外空间。
+4DGS uses fixed D-NeRF settings and needs no MMCV configuration parser. Compile extensions separately for the two per-scene training engines. Set `MAX_JOBS` to limit memory use during parallel builds. Allow extra disk space for weights, build caches and samples.
 
-## LonGaussian 权重
+## LonGaussian weights
 
 ```sh
 python -m gaussianlab install longaussian
@@ -44,4 +52,4 @@ python -m gaussianlab weights
 python -m gaussianlab doctor --method longaussian
 ```
 
-可直接将 [四份匹配校验值的文件](../manifests/weights.json) 放到工作区 weights 下，保留 LoGeR_star 子目录。下载依赖上游及 Hugging Face。首次下载请了解[模型条款和来源](../THIRD_PARTY_LICENSES.md)。未验证的权重不能用于推理。
+You can also place the [four files with matching checksums](../manifests/weights.json) in the workspace’s `weights/` directory. Preserve the `LoGeR_star` subdirectory. Downloads rely on the upstream hosts and Hugging Face. Review the [model terms and sources](../THIRD_PARTY_LICENSES.md) before downloading. Inference requires verified weights.

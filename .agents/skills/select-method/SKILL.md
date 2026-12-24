@@ -3,8 +3,12 @@ name: select-method
 description: Choose a GaussianLab method for dynamic playback, a surface sequence, or a long scene scan.
 ---
 
-# GaussianLab · 选择算法
+# GaussianLab · Choose a method
 
-用 `python -m gaussianlab inspect --input PATH` 识别输入，再按期望结果选择。动态新视角选 4dgs。表面和逐时刻三角网格选 dynamic-2dgs，需要可靠前景。静态长序列扫描选 longaussian，需要内参和有序帧。
+Run `python -m gaussianlab inspect --input PATH` to identify the input. Match the method to the requested output.
 
-视频可对应三种目标。用户没说清时，先确认要动态回放、几何表面还是融合场景。不要承诺单图能产生真实动态几何。
+- Use `4dgs` for dynamic novel views.
+- Use `dynamic-2dgs` for surfaces and time-specific triangle meshes. Check that reliable foreground masks or alpha are available.
+- Use `longaussian` for a merged scene from a long scan of a static environment. It requires ordered frames and camera intrinsics.
+
+Video can serve all three goals. If the goal is unclear, ask whether the user wants dynamic playback, surface geometry or a merged scene. Do not promise true dynamic geometry from one image.

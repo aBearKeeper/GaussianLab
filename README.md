@@ -8,7 +8,7 @@ GaussianLab gives coding agents a local interface to three Gaussian reconstructi
 
 ## Start with an agent
 
-Give an agent with local shell access the repository URL or the path to your checkout. Ask it to read [AGENTS.md](AGENTS.md) and use the relevant [skills](.agents/skills). GaussianLab runs locally without an API key or a chat service. The detailed guides and skills are currently in Chinese.
+Give an agent with local shell access the repository URL or the path to your checkout. Ask it to read [AGENTS.md](AGENTS.md) and use the relevant [skills](.agents/skills). GaussianLab runs locally without an API key or a chat service. The user guides are available in English and Simplified Chinese. Agent instructions and skills are in English.
 
 > Read AGENTS.md and check this machine. Run the low-memory 4DGS smoke test on `bouncingballs`. Return the test-view video, PSNR, training and rendering times, and peak GPU memory usage across the whole device.
 

@@ -3,10 +3,10 @@ name: run-4dgs
 description: Run Wu 4DGS dynamic view reconstruction or a low-memory bouncingballs smoke test in GaussianLab.
 ---
 
-# GaussianLab · 动态新视角
+# GaussianLab · Reconstruct dynamic views with 4DGS
 
-在仓库运行 `python -m gaussianlab reconstruct --method 4dgs --input PATH --profile smoke --json`。原生 D-NeRF 需要训练和测试清单，视频需要 media。加 `--background` 时用 [任务管理](../manage-runs/SKILL.md) 跟踪至终态。
+Run `python -m gaussianlab reconstruct --method 4dgs --input PATH --profile smoke --json`. Native D-NeRF data requires training and test manifests. Video requires `media`. If you add `--background`, [monitor the job](../manage-runs/SKILL.md) until it reaches a final state.
 
-smoke 为 200×200、粗训 300、细训 700。确认 completed 包含 train、render、evaluate，报告实际模型迭代、视频、帧数、PSNR、各阶段耗时及整卡基线与峰值。保持整套形变文件。
+The `smoke` profile uses 200 × 200 pixels, 300 coarse steps and 700 fine steps. Verify that `completed` includes `train`, `render` and `evaluate`. Report the actual model iteration, video, frame count, PSNR, phase timings and device-wide memory figures. Keep all deformation files together.
 
-从 `stats.train` 和 `stats.render` 分别读取 `seconds`、`device_baseline_mib` 与 `device_peak_mib`。整卡占用含其他进程，基线与峰值之差不能代表本进程独占显存。
+Read `seconds`, `device_baseline_mib` and `device_peak_mib` separately from `stats.train` and `stats.render`. Other processes contribute to these samples. The difference between baseline and peak cannot establish the job's exclusive memory use.

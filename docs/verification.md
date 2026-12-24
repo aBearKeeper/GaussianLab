@@ -1,34 +1,49 @@
-# 验收记录
+# Verification results
 
-## P0
-- Windows 端确认 Python 3.11、CUDA Toolkit 12.1、RTX 3050 Ti Laptop 4 GiB、独立 4DGS 运行环境及 bouncingballs 样例可用。
-- Linux x86_64 使用 RTX 3090 24 GiB，CUDA Toolkit 12.1 / 12.4。
-- GPU 可用性按实际运行重新检查。测试中有其他进程时，整卡基线、峰值含其占用。
-## P1
-- 三个固定提交均已取回。两项安装清单单测通过。Windows 绑定现有解释器，4DGS 与 media 的 doctor 均通过。Linux 以已有依赖为只读基础新建独立 venv，额外编译了带深度输出的光栅化器。未测试全新 Conda 下载安装。
-## P2
-200×200，300 + 700 步，20 对 PNG、视频解码及每帧 PSNR 通过。以下秒数包含子进程启动。
-- Windows，25.651 dB，训练 39.641 秒、渲染 20.953 秒。基线→峰值分别为 2069→2407、2171→2361 MiB。
-- Linux，26.077 dB，44.136 秒、17.468 秒。训练时同卡其他任务显存剧烈变化，不作独占显存比较。
+**English** · [简体中文](verification_zh.md) · [Home](../README.md)
 
-## P3
-- Linux bouncingballs，节点 100 步，主训练 600 步，训练 54.764 秒，测试视角渲染 25.278 秒，PSNR 21.722 dB。
-- 两时刻网格 t=0 和 1 分别有 103840 和 117413 个三角面。复用同一模型提取 t=0.5，110862 个三角面。已回读检查，未评估几何精度。
-## P4
-- Linux DL3DV 场景取前 24 帧，半分辨率。最初传输外部源码时排除了 AllTracker 目录，补全后推理成功，107.031 秒。校验四项权重 SHA256，合并后 127642 个高斯，场景 PLY 与推理记录一致。推理未使用真值外参，无留出 PSNR。CUDA median 提示无法保证确定性。
-## P5
-- 六项安装与媒体单测通过，涵盖 152 帧、Alpha、内参更新、缺序和缺掩码。
-- 本地视频以 4 fps 取 36 帧、长边 640，配准 30 帧，平均重投影误差 1.085 像素。27 训 3 测，4DGS 验证 PSNR 16.333 dB。重用抽出照片的独立转换通过。
-- 另一次对 JPEG 序列等距抽样 30 张，配准不足，按预期以 POSE_QUALITY 暂停，没有启动训练。
+## P0 · Test environments
 
-## P6
-- Windows 真实后台任务在提交终端退出后完成渲染及评估，20 帧，25.651 dB。限制子进程存活的宿主下，中断被正确识别。同卡并发尝试返回 GPU_BUSY 和当前 run_id。
-- 在粗训运行时取消，退出后新任务获得 GPU。在真实训练成功后注入渲染失败。重载该模型完成渲染，PSNR 26.066 dB，原任务保留 failed 状态。
-- 媒体环境运行 unittest 共 13 项通过，包含并发、产物缺失、失败复用、取消和中断。进程生命周期测试另以真实任务复查。
+- Windows had Python 3.11, CUDA Toolkit 12.1, an RTX 3050 Ti Laptop GPU with 4 GiB, a dedicated 4DGS environment and the bouncingballs sample.
+- Linux x86_64 used an RTX 3090 with 24 GiB and CUDA Toolkit 12.1 / 12.4.
+- Recheck GPU availability before each run. Device-wide baseline and peak memory include other processes on the same GPU.
 
-## P7
-- 本地独立克隆仅预置上游源码缓存并提供已有解释器与样例路径。独立 Agent 通过 AGENTS.md 和 Skills 绑定环境并完成一次短训、渲染与评估。20 对测试帧，PSNR 25.811 dB，独立复算一致。H.264 视频解码 20 帧，30 fps。训练 38.890 秒、整卡 2163→2413 MiB，渲染 20.672 秒、2171→2295 MiB。克隆工作树保持干净。
-- 按试用反馈更新了环境绑定预览、指标读取与显存口径。14 个 Skill 通过格式校验，仓库 Markdown 本地链接检查通过。仅跟踪的代码可构建 wheel，另目录安装后能加载三套清单、补丁和安装配方。用本地 ZIP 实测 sample 导入 150 训 20 测，未测试在线样例下载。
-- 核对公开 Git 标签后将 PyTorch3D 固定至 v0.7.5 的提交。复用既有 CUDA 环境的结果不能证明全新 Conda 安装已通过。
-- 最终代码在 Windows 与 Linux 分别运行 15 项测试，均通过。再次跨进程重渲染及评估，Windows 为 25.651 dB，导出后检查视频存在。Linux 为 26.077 dB。与各自原始测试结果一致。
-- Linux 验证三个引擎，Windows 验证 4DGS 及 FFmpeg / PyCOLMAP 媒体流程。未在 Windows 验证 Dynamic 2DGS、LonGaussian，未运行论文规模训练或整段长视频基准。仅在上述条件下检验可执行性。
+## P1 · Source and environment setup
+
+All three pinned revisions were fetched. Both installation manifest tests passed. On Windows, existing interpreters were bound and `doctor` passed for 4DGS and media. On Linux, a separate virtual environment used existing dependencies as a read-only base. The rasterizer with depth output was compiled separately. A fresh Conda download and installation was not tested.
+
+## P2 · 4DGS training and rendering
+
+The 200 × 200 test ran 300 coarse and 700 fine steps. Checks passed for 20 PNG pairs, video decoding and per-frame PSNR. Times include subprocess startup.
+
+- Windows achieved 25.651 dB. Training took 39.641 seconds and rendering took 20.953 seconds. Device memory rose from 2069 to 2407 MiB during training and from 2171 to 2361 MiB during rendering.
+- Linux achieved 26.077 dB. Training took 44.136 seconds and rendering took 17.468 seconds. Other processes on the GPU changed their memory use substantially during training, so these readings cannot establish per-process memory use.
+
+## P3 · Dynamic 2DGS training and meshes
+
+- On Linux, bouncingballs ran for 100 node steps and 600 main steps. Training took 54.764 seconds and test-view rendering took 25.278 seconds. PSNR was 21.722 dB.
+- The meshes at `t=0` and `t=1` contained 103840 and 117413 triangles respectively. Reusing the model at `t=0.5` yielded 110862 triangles. The meshes were read back successfully. Geometric accuracy was not evaluated.
+
+## P4 · LonGaussian inference
+
+On Linux, inference used the first 24 frames of a DL3DV scene at half resolution. The initial source transfer omitted AllTracker. Restoring it allowed inference to finish in 107.031 seconds. All four weight files passed SHA256 checks. The scene PLY matched the inference record with 127642 merged Gaussians. The run used no ground-truth extrinsics and had no held-out PSNR. The CUDA median operation warned that deterministic results were not guaranteed.
+
+## P5 · Media preprocessing and registration
+
+- Six installation and media tests passed. Coverage included a 152-frame sequence, alpha, intrinsics updates, missing frame order and missing masks.
+- A local video yielded 36 frames at 4 fps with a 640-pixel long edge. Registration succeeded for 30 frames with a mean reprojection error of 1.085 pixels. The 4DGS test used 27 training views and 3 test views, reaching 16.333 dB. A separate conversion of the extracted photos also passed.
+- An evenly spaced sample of 30 JPEGs had insufficient registration. The job paused with `POSE_QUALITY` before training, as expected.
+
+## P6 · Job management and recovery
+
+- On Windows, a background job completed rendering and evaluation after the submitting terminal closed, producing 20 frames at 25.651 dB. A host that restricted child process lifetimes led to a correctly detected interruption. A concurrent request for the same GPU returned `GPU_BUSY` and the active `run_id`.
+- After cancellation during coarse training, a new job acquired the GPU once the previous process exited. A simulated rendering failure followed a successful training run. Reloading the model yielded a successful render at 26.066 dB. The original run remained `failed`.
+- All 13 unit tests in the media environment passed, including concurrency, missing artifacts, model reuse after failure, cancellation and interruption. Real jobs provided additional process lifecycle checks.
+
+## P7 · Independent checkout and cross-platform verification
+
+- A fresh local clone had only a cached copy of upstream sources and paths to existing interpreters and sample data. An independent agent followed [AGENTS.md](../AGENTS.md) and the skills to bind the environments, train, render and evaluate. Independent calculation confirmed 25.811 dB over 20 test pairs. The H.264 video decoded to 20 frames at 30 fps. Training took 38.890 seconds with device memory rising from 2163 to 2413 MiB. Rendering took 20.672 seconds with memory rising from 2171 to 2295 MiB. The working tree stayed clean.
+- Feedback led to improvements in binding previews, metric retrieval and GPU memory reporting. All 14 skills passed format checks and local Markdown links resolved. A wheel built from tracked files installed in another directory and could load manifests, patches and installation recipes for all three engines. A local ZIP imported through `sample` yielded 150 training and 20 test frames. The online sample download was not tested.
+- PyTorch3D was pinned to the commit for the public v0.7.5 tag. Reusing existing CUDA environments leaves fresh Conda setup unverified.
+- All 15 final tests passed on both Windows and Linux. Re-rendering and evaluating in separate processes reproduced 25.651 dB on Windows and 26.077 dB on Linux. The exported video was present on Windows.
+- Linux coverage included all three engines. Windows coverage included 4DGS and the FFmpeg / PyCOLMAP media pipeline. Dynamic 2DGS and LonGaussian were not tested on Windows. The checks establish that these configurations ran successfully. They did not cover paper-scale training or full-length video benchmarks.

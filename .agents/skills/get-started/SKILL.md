@@ -3,8 +3,8 @@ name: get-started
 description: Start a GaussianLab checkout from a repository link and verify the first reconstruction.
 ---
 
-# GaussianLab · 从零开始
+# GaussianLab · Get started
 
-从仓库根目录执行 `python -m gaussianlab methods --json`。选择目标引擎，先用 `doctor --method 4dgs` 检查示例所需环境，再按 [安装说明](../install/SKILL.md) 处理缺项。普通照片或视频另需 media。
+Run `python -m gaussianlab methods --json` from the repository root. Choose the engine for the user's goal. For the first 4DGS example, run `python -m gaussianlab doctor --method 4dgs` and follow the [installation skill](../install/SKILL.md) to resolve missing dependencies. Raw photos and videos also require `media`.
 
-首次验证优先使用已有 D-NeRF 目录。缺少样例时可执行 `python -m gaussianlab sample` 获取官方数据压缩包中的 bouncingballs，或用 `--archive PATH` 从已有 ZIP 导入。按返回的 input 路径运行 [低显存测试](../run-4dgs/SKILL.md)。
+Prefer an existing D-NeRF directory for the first test. Otherwise, use `python -m gaussianlab sample` to extract bouncingballs from the official dataset archive, or add `--archive PATH` to import a local ZIP. Pass the returned `input` path to the [low-memory 4DGS test](../run-4dgs/SKILL.md).
